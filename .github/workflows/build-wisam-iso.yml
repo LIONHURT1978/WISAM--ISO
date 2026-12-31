@@ -63,6 +63,7 @@ jobs:
           fonts-noto-core
           fonts-hosny-amiri
           locales
+          x11-xkb-utils
           firmware-iwlwifi
           firmware-realtek
           network-manager
@@ -106,9 +107,9 @@ jobs:
           sudo lb build
           ISO_FILE=$(ls -1 *.iso | head -n 1)
           mv "$ISO_FILE" ../WISAM-OS-amd64.iso
-          SIZE_HR=$(du -h ../wisam-os-amd64.iso | cut -f1)
+          SIZE_HR=$(du -h ../WISAM-OS-amd64.iso | cut -f1)
           echo "### WISAM OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
-          echo "- File: \`wisam-os-amd64.iso\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: \`WISAM-OS-amd64.iso\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Actual size: **$SIZE_HR**" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Wisam OS ISO Artifact
