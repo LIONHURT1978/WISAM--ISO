@@ -1,0 +1,175 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cairo", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth Fluent window reveal without animating layout geometry */
+@keyframes window-open {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-window-open {
+  animation: window-open 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-menu-pop {
+  animation: menu-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle custom scrollbars inside desktop apps */
+.os-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.os-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.os-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+.os-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Contenteditable Word editor styles */
+.word-editor-surface {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.word-editor-surface h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+  color: inherit;
+}
+.word-editor-surface h2 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  margin-top: 0.75rem;
+  margin-bottom: 0.375rem;
+}
+.word-editor-surface p {
+  margin-bottom: 0.5rem;
+  line-height: 1.75;
+}
+.word-editor-surface ul {
+  list-style: disc;
+  padding-inline-start: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+.word-editor-surface ol {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+.word-editor-surface table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+}
+.word-editor-surface th,
+.word-editor-surface td {
+  border: 1px solid #cbd5e1;
+  padding: 6px 10px;
+  text-align: start;
+}
+
+/* Real print layout: only print the dedicated print sheet */
+.print-only-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    user-select: text !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-only-sheet.print-grayscale {
+    filter: grayscale(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-window-open,
+  .animate-menu-pop {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,106 @@
+name: Build Wisam OS ISO
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-wisam-iso.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Install live-build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
+
+      - name: Configure Wisam OS Minimal Live System
+        run: |
+          mkdir -p wisam-live
+          cd wisam-live
+          lb config \
+            --architectures amd64 \
+            --distribution bookworm \
+            --debian-installer none \
+            --archive-areas "main contrib non-free-firmware" \
+            --binary-images iso-hybrid \
+            --apt-recommends false \
+            --memtest none \
+            --bootappend-live "boot=live components hostname=wisam locales=ar_SA.UTF-8 keyboard-layouts=us,ara keyboard-options=grp:alt_shift_toggle" \
+            --compression xz
+
+          mkdir -p config/package-lists
+          cat << 'PKGS' > config/package-lists/wisam.list.chroot
+          linux-image-amd64
+          live-boot
+          systemd-sysv
+          xserver-xorg-core
+          xserver-xorg-input-libinput
+          xserver-xorg-video-fbdev
+          xserver-xorg-video-vesa
+          xinit
+          dbus-x11
+          icewm
+          pcmanfm
+          lxterminal
+          papirus-icon-theme
+          falkon
+          abiword
+          gnumeric
+          evince
+          cups
+          cups-filters
+          avahi-daemon
+          system-config-printer
+          hplip
+          fonts-noto-core
+          fonts-hosny-amiri
+          locales
+          firmware-iwlwifi
+          firmware-realtek
+          network-manager
+          PKGS
+
+          mkdir -p config/includes.chroot/etc/skel
+          cat << 'XINIT' > config/includes.chroot/etc/skel/.xinitrc
+          #!/bin/sh
+          command -v setxkbmap >/dev/null 2>&1 && setxkbmap -layout us,ara -option grp:alt_shift_toggle &
+          exec icewm-session
+          XINIT
+          chmod +x config/includes.chroot/etc/skel/.xinitrc
+
+          mkdir -p config/hooks/normal
+          cat << 'HOOK' > config/hooks/normal/099-wisam-setup.hook.chroot
+          #!/bin/sh
+          set -e
+          systemctl enable cups || true
+          systemctl enable NetworkManager || true
+          apt-get clean
+          rm -rf /var/lib/apt/lists/*
+          HOOK
+          chmod +x config/hooks/normal/099-wisam-setup.hook.chroot
+
+      - name: Build bootable ISO image
+        run: |
+          cd wisam-live
+          sudo lb build
+          ISO_FILE=$(ls -1 *.iso | head -n 1)
+          mv "$ISO_FILE" ../wisam-os-amd64.iso
+          SIZE_HR=$(du -h ../wisam-os-amd64.iso | cut -f1)
+          echo "### Wisam OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: \`wisam-os-amd64.iso\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Actual size: **$SIZE_HR**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Wisam OS ISO Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisam-os-amd64-iso
+          path: wisam-os-amd64.iso
+          if-no-files-found: error
+          retention-days: 14

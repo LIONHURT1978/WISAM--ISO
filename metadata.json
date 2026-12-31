@@ -1,0 +1,6 @@
+{
+  "name": "نسمة أو إس — سطح مكتب خفيف ≤ 500 ميغا",
+  "description": "نظام مكتب خفيف شبيه بويندوز لتشغيل المتصفح وبرامج الأوفيس والطباعة مع مُنشئ سكربت بناء نسخة ISO حقيقية بحجم أقل من 500 ميجابايت.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
