@@ -15,125 +15,158 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Install live-build toolchain
+      - name: Install build tools (no live-build)
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
-          # Debian Contents indexes are stored under the component (main).
-          # Patch every live-build helper that may construct a Contents URL.
-          sudo find /usr/lib/live/build -maxdepth 1 -type f -name 'lb_*' -exec sed -i 's|/Contents-${LB_ARCHITECTURES}.gz|/main/Contents-${LB_ARCHITECTURES}.gz|g; s|/Contents-amd64.gz|/main/Contents-amd64.gz|g' {} +
-          echo "Checking remaining unqualified Contents URLs:"
-          if sudo grep -RInE '/dists/\\$\\{LB_(PARENT_)?DISTRIBUTION\\}/Contents-' /usr/lib/live/build; then
-            echo "ERROR: an unqualified Contents URL remains in live-build helpers"
-            exit 1
-          fi
-          echo "Contents URL patch verification passed."
+          sudo apt-get install -y \
+            debootstrap \
+            squashfs-tools \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            grub-common \
+            xorriso \
+            mtools \
+            dosfstools
 
-      - name: Configure WISAM OS Minimal Debian Live System
+      - name: Bootstrap minimal Debian Bookworm
         run: |
-          mkdir -p wisam-live
-          cd wisam-live
-          lb config \
-            --architectures amd64 \
-            --bootloaders syslinux \
-            --linux-packages linux-image-amd64 \
-            --mode debian \
-            --distribution bookworm \
-            --mirror-bootstrap http://deb.debian.org/debian \
-            --mirror-chroot http://deb.debian.org/debian \
-            --mirror-binary http://deb.debian.org/debian \
-            --mirror-chroot-security http://security.debian.org/debian-security \
-            --mirror-binary-security http://security.debian.org/debian-security \
-            --security false \
-            --debian-installer live \
-            --archive-areas "main contrib non-free-firmware" \
-            --binary-images iso-hybrid \
-            --apt-recommends false \
-            --memtest none \
-            --bootappend-live "boot=live components hostname=wisam locales=ar_SA.UTF-8 keyboard-layouts=us,ara keyboard-options=grp:alt_shift_toggle" \
-            --compression xz
+          mkdir -p "$PWD/work/iso/live" "$PWD/work/iso/boot/grub"
+          sudo debootstrap --arch=amd64 --variant=minbase bookworm "$PWD/work/chroot" http://deb.debian.org/debian
 
-          mkdir -p config/package-lists
-          cat << 'PKGS' > config/package-lists/wisam.list.chroot
-          linux-image-amd64
-          live-boot
-          systemd-sysv
-          xserver-xorg-core
-          xserver-xorg-input-libinput
-          xserver-xorg-video-fbdev
-          xserver-xorg-video-vesa
-          dbus-x11
-          lightdm
-          lightdm-gtk-greeter
-          icewm
-          pcmanfm
-          lxterminal
-          papirus-icon-theme
-          falkon
-          abiword
-          gnumeric
-          evince
-          cups
-          cups-filters
-          avahi-daemon
-          system-config-printer
-          hplip
-          fonts-noto-core
-          fonts-hosny-amiri
-          locales
-          x11-xkb-utils
-          firmware-iwlwifi
-          firmware-realtek
-          network-manager
-          network-manager-gnome
-          sudo
-          PKGS
+      - name: Configure and install Wisam OS packages
+        run: |
+          CHROOT="$PWD/work/chroot"
 
-          mkdir -p config/includes.chroot/etc/skel
-          cat << 'XSESSION' > config/includes.chroot/etc/skel/.xsession
+          cleanup() {
+            sudo umount -lf "$CHROOT/dev/pts" 2>/dev/null || true
+            sudo umount -lf "$CHROOT/dev" 2>/dev/null || true
+            sudo umount -lf "$CHROOT/proc" 2>/dev/null || true
+            sudo umount -lf "$CHROOT/sys" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo tee "$CHROOT/etc/apt/sources.list" > /dev/null << 'EOF'
+          deb http://deb.debian.org/debian bookworm main contrib non-free-firmware
+          deb http://deb.debian.org/debian bookworm-updates main contrib non-free-firmware
+          deb http://security.debian.org/debian-security bookworm-security main contrib non-free-firmware
+          EOF
+
+          echo "wisam" | sudo tee "$CHROOT/etc/hostname" > /dev/null
+          sudo rm -f "$CHROOT/etc/resolv.conf"
+          sudo cp -L /etc/resolv.conf "$CHROOT/etc/resolv.conf"
+
+          sudo mount --bind /dev "$CHROOT/dev"
+          sudo mount --bind /dev/pts "$CHROOT/dev/pts"
+          sudo mount -t proc proc "$CHROOT/proc"
+          sudo mount -t sysfs sys "$CHROOT/sys"
+
+          sudo chroot "$CHROOT" env DEBIAN_FRONTEND=noninteractive bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              linux-image-amd64 \
+              live-boot \
+              live-config \
+              live-config-systemd \
+              systemd-sysv \
+              xserver-xorg-core \
+              xserver-xorg-input-libinput \
+              xserver-xorg-video-fbdev \
+              xserver-xorg-video-vesa \
+              xinit \
+              x11-xkb-utils \
+              dbus-x11 \
+              ca-certificates \
+              icewm \
+              pcmanfm \
+              lxterminal \
+              papirus-icon-theme \
+              chromium \
+              abiword \
+              gnumeric \
+              evince \
+              cups \
+              cups-filters \
+              avahi-daemon \
+              system-config-printer \
+              hplip \
+              printer-driver-gutenprint \
+              fonts-noto-core \
+              fonts-hosny-amiri \
+              locales \
+              firmware-iwlwifi \
+              firmware-realtek \
+              network-manager
+
+            if [ -f /etc/locale.gen ]; then
+              sed -i "s/^# *ar_SA.UTF-8/ar_SA.UTF-8/" /etc/locale.gen
+              sed -i "s/^# *en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen
+              command -v locale-gen >/dev/null 2>&1 && locale-gen || true
+            fi
+
+            systemctl enable cups || true
+            systemctl enable NetworkManager || true
+
+            mkdir -p /etc/skel
+            cat << "XINIT" > /etc/skel/.xinitrc
           #!/bin/sh
           command -v setxkbmap >/dev/null 2>&1 && setxkbmap -layout us,ara -option grp:alt_shift_toggle &
-          nm-applet &
           exec icewm-session
-          XSESSION
-          chmod +x config/includes.chroot/etc/skel/.xsession
+          XINIT
+            chmod +x /etc/skel/.xinitrc
 
-          mkdir -p config/includes.chroot/etc/lightdm
-          cat << 'LIGHTDM' > config/includes.chroot/etc/lightdm/lightdm.conf
-          [Seat:*]
-          autologin-user=user
-          autologin-user-timeout=0
-          user-session=icewm
-          greeter-session=lightdm-gtk-greeter
-          LIGHTDM
+            cat << "BPROF" > /etc/skel/.bash_profile
+          if [ -z "${DISPLAY:-}" ] && [ "$(tty)" = "/dev/tty1" ]; then
+            exec startx
+          fi
+          BPROF
 
-          mkdir -p config/hooks/normal
-          cat << 'HOOK' > config/hooks/normal/099-wisam-setup.hook.chroot
-          #!/bin/sh
-          set -e
-          systemctl enable cups || true
-          systemctl enable NetworkManager || true
-          systemctl enable lightdm || true
-          apt-get clean
-          rm -rf /var/lib/apt/lists/*
-          HOOK
-          chmod +x config/hooks/normal/099-wisam-setup.hook.chroot
+            apt-get clean
+            rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+          '
 
-      - name: Build bootable ISO image
+          cleanup
+          trap - EXIT
+
+      - name: Build SquashFS and hybrid UEFI/BIOS ISO
         run: |
-          cd wisam-live
-          sudo lb build
-          ISO_FILE=$(ls -1 *.iso | head -n 1)
-          mv "$ISO_FILE" ../WISAM-OS-amd64.iso
-          SIZE_HR=$(du -h ../WISAM-OS-amd64.iso | cut -f1)
-          echo "### WISAM OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
-          echo "- File: \`WISAM-OS-amd64.iso\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Actual size: **$SIZE_HR**" >> "$GITHUB_STEP_SUMMARY"
+          CHROOT="$PWD/work/chroot"
+          ISO_DIR="$PWD/work/iso"
+
+          VMLINUZ=$(ls -1 "$CHROOT"/boot/vmlinuz-* | sort -V | tail -n 1)
+          INITRD=$(ls -1 "$CHROOT"/boot/initrd.img-* | sort -V | tail -n 1)
+          sudo cp "$VMLINUZ" "$ISO_DIR/live/vmlinuz"
+          sudo cp "$INITRD" "$ISO_DIR/live/initrd"
+
+          sudo mksquashfs "$CHROOT" "$ISO_DIR/live/filesystem.squashfs" \
+            -comp xz -b 1M -Xbcj x86 -noappend -e boot
+
+          cat << 'GRUB' > "$ISO_DIR/boot/grub/grub.cfg"
+          set default=0
+          set timeout=3
+
+          menuentry "Wisam OS Lite (Live)" {
+            linux /live/vmlinuz boot=live components quiet splash hostname=wisam locales=ar_SA.UTF-8 keyboard-layouts=us,ara keyboard-options=grp:alt_shift_toggle
+            initrd /live/initrd
+          }
+
+          menuentry "Wisam OS Lite (Safe Graphics)" {
+            linux /live/vmlinuz boot=live components nomodeset hostname=wisam
+            initrd /live/initrd
+          }
+          GRUB
+
+          sudo grub-mkrescue -o "$PWD/wisam-os-amd64.iso" "$ISO_DIR"
+          SIZE_HR=$(du -h "$PWD/wisam-os-amd64.iso" | cut -f1)
+          SIZE_MB=$(du -m "$PWD/wisam-os-amd64.iso" | cut -f1)
+          echo "### Wisam OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: `wisam-os-amd64.iso`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Actual size: **$SIZE_HR** (${SIZE_MB} MB)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Estimated target: ~399 MB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Wisam OS ISO Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: WISAM-OS-amd64-iso
-          path: WISAM-OS-amd64.iso
+          name: wisam-os-amd64-iso
+          path: wisam-os-amd64.iso
           if-no-files-found: error
           retention-days: 14
