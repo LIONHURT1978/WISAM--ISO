@@ -19,11 +19,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
-          # Patch the exact Bookworm URL. Avoid a regex capture here:
-          # live-build may expand its distribution variable unexpectedly.
-          sudo sed -i 's|/dists/bookworm/Contents-|/dists/bookworm/main/Contents-|g' /usr/lib/live/build/lb_chroot_linux-image
-          echo "Patched Contents URL:"
-          grep -n "Contents-" /usr/lib/live/build/lb_chroot_linux-image || true
+          # live-build's kernel helper omits the Debian component directory.
+          # Patch both parent and normal mirror URL forms using literal source text.
+          sudo sed -i 's|}/Contents-${LB_ARCHITECTURES}.gz|}/main/Contents-${LB_ARCHITECTURES}.gz|g' /usr/lib/live/build/lb_chroot_linux-image
+          echo "Verified Contents URL lines:"
+          grep -nE 'Contents-.*\.gz' /usr/lib/live/build/lb_chroot_linux-image
+          if grep -nE '\}/Contents-.*\.gz' /usr/lib/live/build/lb_chroot_linux-image; then
+            echo "ERROR: unpatched Contents URL remains"
+            exit 1
+          fi
 
       - name: Configure WISAM OS Minimal Debian Live System
         run: |
