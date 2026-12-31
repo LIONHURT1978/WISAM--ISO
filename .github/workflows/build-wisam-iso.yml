@@ -19,12 +19,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
-          # Debian live-build currently requests Contents-amd64.gz from the
-          # distribution root; Debian publishes it under the main component.
-          sudo sed -i -E \
-            -e 's|/dists/([^/[:space:]]+)/Contents-|/dists/\\1/main/Contents-|g' \
-            /usr/lib/live/build/lb_chroot_linux-image
-          echo "Patched live-build Contents index path:"
+          # Patch the exact Bookworm URL. Avoid a regex capture here:
+          # live-build may expand its distribution variable unexpectedly.
+          sudo sed -i 's|/dists/bookworm/Contents-|/dists/bookworm/main/Contents-|g' /usr/lib/live/build/lb_chroot_linux-image
+          echo "Patched Contents URL:"
           grep -n "Contents-" /usr/lib/live/build/lb_chroot_linux-image || true
 
       - name: Configure WISAM OS Minimal Debian Live System
