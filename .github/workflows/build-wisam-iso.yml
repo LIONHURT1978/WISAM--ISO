@@ -19,6 +19,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
+          # Debian live-build currently requests Contents-amd64.gz from the
+          # distribution root; Debian publishes it under the main component.
+          sudo sed -i \
+            -e 's|/dists/${LB_PARENT_DISTRIBUTION}/Contents-|/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-|g' \
+            -e 's|/dists/${LB_DISTRIBUTION}/Contents-|/dists/${LB_DISTRIBUTION}/main/Contents-|g' \
+            /usr/lib/live/build/lb_chroot_linux-image
 
       - name: Configure WISAM OS Minimal Debian Live System
         run: |
