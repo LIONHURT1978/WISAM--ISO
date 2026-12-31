@@ -24,13 +24,17 @@ export const BASE_DISTROS: IsoOptionItem[] = [
     debianPackages: [
       'linux-image-amd64',
       'live-boot',
+      'live-config',
+      'live-config-systemd',
       'systemd-sysv',
       'xserver-xorg-core',
       'xserver-xorg-input-libinput',
       'xserver-xorg-video-fbdev',
       'xserver-xorg-video-vesa',
       'xinit',
+      'x11-xkb-utils',
       'dbus-x11',
+      'ca-certificates',
     ],
     recommended: true,
   },
@@ -44,10 +48,14 @@ export const BASE_DISTROS: IsoOptionItem[] = [
     debianPackages: [
       'linux-image-amd64',
       'live-boot',
+      'live-config',
+      'live-config-systemd',
       'systemd-sysv',
       'xserver-xorg',
       'xinit',
+      'x11-xkb-utils',
       'dbus-x11',
+      'ca-certificates',
       'lightdm',
     ],
   },
@@ -380,8 +388,8 @@ echo "Build complete. Look for live-image-amd64.hybrid.iso in $WORK_DIR"
 
 export function generateGitHubWorkflow(config: IsoConfig): string {
   const calc = calculateIsoSize(config);
-  const debPkgs = calc.debianPackages.map((p) => `            ${p}`).join('\n');
-  const lbComp = config.compression === 'xz' ? 'xz' : 'gzip';
+  const debPkgs = calc.debianPackages.map((p) => `              ${p}`).join(' \\\n');
+  const sqComp = config.compression === 'xz' ? '-comp xz -b 1M -Xbcj x86' : '-comp gzip';
   const sessionCmd =
     config.desktopEnv === 'xfce-lite'
       ? '          exec startxfce4'
@@ -389,7 +397,7 @@ export function generateGitHubWorkflow(config: IsoConfig): string {
         ? '          tint2 &\n          exec openbox-session'
         : '          exec icewm-session';
 
-  return `name: Build Wisam OS ISO
+  return `name: Build WISAM OS ISO
 
 on:
   workflow_dispatch:
@@ -406,60 +414,156 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Install live-build toolchain
+      - name: Install build tools (no live-build)
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
+          sudo apt-get install -y \\
+            debootstrap \\
+            squashfs-tools \\
+            grub-pc-bin \\
+            grub-efi-amd64-bin \\
+            grub-common \\
+            xorriso \\
+            mtools \\
+            dosfstools
 
-      - name: Configure Wisam OS Minimal Live System
+      - name: Bootstrap minimal Debian Bookworm
         run: |
-          mkdir -p wisam-live
-          cd wisam-live
-          lb config \\
-            --architectures amd64 \\
-            --distribution bookworm \\
-            --debian-installer none \\
-            --archive-areas "main contrib non-free-firmware" \\
-            --binary-images iso-hybrid \\
-            --apt-recommends false \\
-            --memtest none \\
-            --bootappend-live "boot=live components hostname=wisam locales=ar_SA.UTF-8 keyboard-layouts=us,ara keyboard-options=grp:alt_shift_toggle" \\
-            --compression ${lbComp}
+          mkdir -p "$PWD/work/iso/live" "$PWD/work/iso/boot/grub" "$PWD/work/iso/.disk"
+          echo "Wisam OS Lite amd64" > "$PWD/work/iso/.disk/info"
+          sudo debootstrap --arch=amd64 --variant=minbase bookworm "$PWD/work/chroot" http://deb.debian.org/debian
 
-          mkdir -p config/package-lists
-          cat << 'PKGS' > config/package-lists/wisam.list.chroot
+      - name: Configure and install Wisam OS packages
+        run: |
+          CHROOT="$PWD/work/chroot"
+
+          cleanup() {
+            sudo umount -lf "$CHROOT/dev/pts" 2>/dev/null || true
+            sudo umount -lf "$CHROOT/dev" 2>/dev/null || true
+            sudo umount -lf "$CHROOT/proc" 2>/dev/null || true
+            sudo umount -lf "$CHROOT/sys" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo tee "$CHROOT/etc/apt/sources.list" > /dev/null << 'EOF'
+          deb http://deb.debian.org/debian bookworm main contrib non-free-firmware
+          deb http://deb.debian.org/debian bookworm-updates main contrib non-free-firmware
+          deb http://security.debian.org/debian-security bookworm-security main contrib non-free-firmware
+          EOF
+
+          echo "wisam" | sudo tee "$CHROOT/etc/hostname" > /dev/null
+          sudo rm -f "$CHROOT/etc/resolv.conf"
+          sudo cp -L /etc/resolv.conf "$CHROOT/etc/resolv.conf"
+
+          sudo mount --bind /dev "$CHROOT/dev"
+          sudo mount --bind /dev/pts "$CHROOT/dev/pts"
+          sudo mount -t proc proc "$CHROOT/proc"
+          sudo mount -t sysfs sys "$CHROOT/sys"
+
+          sudo chroot "$CHROOT" env DEBIAN_FRONTEND=noninteractive bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends \\
+              initramfs-tools \\
+              squashfs-tools \\
+              dosfstools \\
+              busybox \\
 ${debPkgs}
-          PKGS
 
-          mkdir -p config/includes.chroot/etc/skel
-          cat << 'XINIT' > config/includes.chroot/etc/skel/.xinitrc
+            # Force essential USB, CD-ROM, ISO9660, SquashFS & Overlay modules inside initrd
+            sed -i "s/^MODULES=.*/MODULES=most/" /etc/initramfs-tools/initramfs.conf
+            cat << "MODS" >> /etc/initramfs-tools/modules
+          overlay
+          squashfs
+          isofs
+          loop
+          sr_mod
+          cdrom
+          sd_mod
+          usbcore
+          usb_storage
+          uas
+          ehci_hcd
+          ehci_pci
+          ohci_hcd
+          ohci_pci
+          uhci_hcd
+          xhci_hcd
+          xhci_pci
+          hid
+          hid_generic
+          usbhid
+          vfat
+          fat
+          nls_cp437
+          nls_iso8859_1
+          MODS
+
+            update-initramfs -u -k all
+
+            if [ -f /etc/locale.gen ]; then
+              sed -i "s/^# *ar_SA.UTF-8/ar_SA.UTF-8/" /etc/locale.gen
+              sed -i "s/^# *en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen
+              command -v locale-gen >/dev/null 2>&1 && locale-gen || true
+            fi
+
+            ${config.includeCups ? 'systemctl enable cups || true' : '# CUPS skipped'}
+            ${config.includeWifiFirmware ? 'systemctl enable NetworkManager || true' : '# NetworkManager skipped'}
+
+            mkdir -p /etc/skel
+            cat << "XINIT" > /etc/skel/.xinitrc
           #!/bin/sh
           command -v setxkbmap >/dev/null 2>&1 && setxkbmap -layout us,ara -option grp:alt_shift_toggle &
 ${sessionCmd}
           XINIT
-          chmod +x config/includes.chroot/etc/skel/.xinitrc
+            chmod +x /etc/skel/.xinitrc
 
-          mkdir -p config/hooks/normal
-          cat << 'HOOK' > config/hooks/normal/099-wisam-setup.hook.chroot
-          #!/bin/sh
-          set -e
-          ${config.includeCups ? 'systemctl enable cups || true' : '# CUPS skipped'}
-          ${config.includeWifiFirmware ? 'systemctl enable NetworkManager || true' : '# NetworkManager skipped'}
-          apt-get clean
-          rm -rf /var/lib/apt/lists/*
-          HOOK
-          chmod +x config/hooks/normal/099-wisam-setup.hook.chroot
+            cat << "BPROF" > /etc/skel/.bash_profile
+          if [ -z "\${DISPLAY:-}" ] && [ "$(tty)" = "/dev/tty1" ]; then
+            exec startx
+          fi
+          BPROF
 
-      - name: Build bootable ISO image
+            apt-get clean
+            rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+          '
+
+          cleanup
+          trap - EXIT
+
+      - name: Build SquashFS and hybrid UEFI/BIOS ISO
         run: |
-          cd wisam-live
-          sudo lb build
-          ISO_FILE=$(ls -1 *.iso | head -n 1)
-          mv "$ISO_FILE" ../wisam-os-amd64.iso
-          SIZE_HR=$(du -h ../wisam-os-amd64.iso | cut -f1)
+          CHROOT="$PWD/work/chroot"
+          ISO_DIR="$PWD/work/iso"
+
+          VMLINUZ=$(ls -1 "$CHROOT"/boot/vmlinuz-* | sort -V | tail -n 1)
+          INITRD=$(ls -1 "$CHROOT"/boot/initrd.img-* | sort -V | tail -n 1)
+          sudo cp "$VMLINUZ" "$ISO_DIR/live/vmlinuz"
+          sudo cp "$INITRD" "$ISO_DIR/live/initrd"
+
+          sudo mksquashfs "$CHROOT" "$ISO_DIR/live/filesystem.squashfs" \\
+            ${sqComp} -noappend -e boot
+
+          cat << 'GRUB' > "$ISO_DIR/boot/grub/grub.cfg"
+          set default=0
+          set timeout=5
+
+          menuentry "Wisam OS Lite (Live)" {
+            linux /live/vmlinuz boot=live components union=overlay rootdelay=8 quiet hostname=wisam locales=ar_SA.UTF-8 keyboard-layouts=us,ara keyboard-options=grp:alt_shift_toggle
+            initrd /live/initrd
+          }
+
+          menuentry "Wisam OS Lite (Safe Graphics / Slow USB)" {
+            linux /live/vmlinuz boot=live components union=overlay rootdelay=15 nomodeset hostname=wisam
+            initrd /live/initrd
+          }
+          GRUB
+
+          sudo grub-mkrescue -o "$PWD/wisam-os-amd64.iso" "$ISO_DIR"
+          SIZE_HR=$(du -h "$PWD/wisam-os-amd64.iso" | cut -f1)
+          SIZE_MB=$(du -m "$PWD/wisam-os-amd64.iso" | cut -f1)
           echo "### Wisam OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
           echo "- File: \`wisam-os-amd64.iso\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Actual size: **$SIZE_HR**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Actual size: **$SIZE_HR** (\${SIZE_MB} MB)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Estimated target: ~${calc.finalIsoMb} MB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Wisam OS ISO Artifact

@@ -321,16 +321,19 @@ export function IsoBuilderApp({ config, onChangeConfig }: IsoBuilderAppProps) {
                 </li>
               </ol>
               <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                ملاحظة: يعتمد البناء السحابي على Debian Bookworm Minimal (
+                تم تحديث ملف البناء ليستخدم{' '}
+                <code dir="ltr" className="font-mono">
+                  debootstrap + mksquashfs + grub-mkrescue
+                </code>{' '}
+                بدلاً من{' '}
                 <code dir="ltr" className="font-mono">
                   live-build
-                </code>
-                ) مع تعطيل الحزم الإضافية غير الضرورية (
+                </code>{' '}
+                لتفادي أخطاء مستودع الأمان ومؤشر{' '}
                 <code dir="ltr" className="font-mono">
-                  --apt-recommends false
-                </code>
-                ) لتصغير الحجم قدر الإمكان، كما تتغير قائمة الحزم تلقائياً بحسب اختياراتك في تبويب
-                «اختيار المكونات».
+                  Contents
+                </code>{' '}
+                المشهورة على خوادم Ubuntu في GitHub Actions.
               </p>
             </div>
 
