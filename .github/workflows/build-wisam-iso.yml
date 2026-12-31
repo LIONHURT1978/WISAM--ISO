@@ -1,4 +1,4 @@
-name: Build Wisam OS ISO
+name: Build WISAM OS ISO
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
           lb config \
             --architectures amd64 \
             --distribution bookworm \
-            --debian-installer none \
+            --debian-installer live \
             --archive-areas "main contrib non-free-firmware" \
             --binary-images iso-hybrid \
             --apt-recommends false \
@@ -44,8 +44,9 @@ jobs:
           xserver-xorg-input-libinput
           xserver-xorg-video-fbdev
           xserver-xorg-video-vesa
-          xinit
           dbus-x11
+          lightdm
+          lightdm-gtk-greeter
           icewm
           pcmanfm
           lxterminal
@@ -65,15 +66,27 @@ jobs:
           firmware-iwlwifi
           firmware-realtek
           network-manager
+          network-manager-gnome
+          sudo
           PKGS
 
           mkdir -p config/includes.chroot/etc/skel
-          cat << 'XINIT' > config/includes.chroot/etc/skel/.xinitrc
+          cat << 'XSESSION' > config/includes.chroot/etc/skel/.xsession
           #!/bin/sh
           command -v setxkbmap >/dev/null 2>&1 && setxkbmap -layout us,ara -option grp:alt_shift_toggle &
+          nm-applet &
           exec icewm-session
-          XINIT
-          chmod +x config/includes.chroot/etc/skel/.xinitrc
+          XSESSION
+          chmod +x config/includes.chroot/etc/skel/.xsession
+
+          mkdir -p config/includes.chroot/etc/lightdm
+          cat << 'LIGHTDM' > config/includes.chroot/etc/lightdm/lightdm.conf
+          [Seat:*]
+          autologin-user=user
+          autologin-user-timeout=0
+          user-session=icewm
+          greeter-session=lightdm-gtk-greeter
+          LIGHTDM
 
           mkdir -p config/hooks/normal
           cat << 'HOOK' > config/hooks/normal/099-wisam-setup.hook.chroot
@@ -81,6 +94,7 @@ jobs:
           set -e
           systemctl enable cups || true
           systemctl enable NetworkManager || true
+          systemctl enable lightdm || true
           apt-get clean
           rm -rf /var/lib/apt/lists/*
           HOOK
@@ -91,16 +105,16 @@ jobs:
           cd wisam-live
           sudo lb build
           ISO_FILE=$(ls -1 *.iso | head -n 1)
-          mv "$ISO_FILE" ../wisam-os-amd64.iso
+          mv "$ISO_FILE" ../WISAM-OS-amd64.iso
           SIZE_HR=$(du -h ../wisam-os-amd64.iso | cut -f1)
-          echo "### Wisam OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
+          echo "### WISAM OS ISO Built Successfully" >> "$GITHUB_STEP_SUMMARY"
           echo "- File: \`wisam-os-amd64.iso\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Actual size: **$SIZE_HR**" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Wisam OS ISO Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wisam-os-amd64-iso
+          name: WISAM-OS-amd64-iso
           path: wisam-os-amd64.iso
           if-no-files-found: error
           retention-days: 14
