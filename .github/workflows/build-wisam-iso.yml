@@ -19,15 +19,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
-          # live-build's kernel helper omits the Debian component directory.
-          # Patch both parent and normal mirror URL forms using literal source text.
-          sudo sed -i 's|}/Contents-${LB_ARCHITECTURES}.gz|}/main/Contents-${LB_ARCHITECTURES}.gz|g' /usr/lib/live/build/lb_chroot_linux-image
-          echo "Verified Contents URL lines:"
-          grep -nE 'Contents-.*\.gz' /usr/lib/live/build/lb_chroot_linux-image
-          if grep -nE '\}/Contents-.*\.gz' /usr/lib/live/build/lb_chroot_linux-image; then
-            echo "ERROR: unpatched Contents URL remains"
+          # Debian Contents indexes are stored under the component (main).
+          # Patch every live-build helper that may construct a Contents URL.
+          sudo find /usr/lib/live/build -maxdepth 1 -type f -name 'lb_*' -exec sed -i 's|/Contents-${LB_ARCHITECTURES}.gz|/main/Contents-${LB_ARCHITECTURES}.gz|g; s|/Contents-amd64.gz|/main/Contents-amd64.gz|g' {} +
+          echo "Checking remaining unqualified Contents URLs:"
+          if sudo grep -RInE '/Contents-(\$\{LB_ARCHITECTURES\}|amd64)\.gz' /usr/lib/live/build; then
+            echo "ERROR: an unpatched Contents URL remains in live-build helpers"
             exit 1
           fi
+          echo "Contents URL patch verification passed."
 
       - name: Configure WISAM OS Minimal Debian Live System
         run: |
