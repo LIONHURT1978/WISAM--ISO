@@ -20,13 +20,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y live-build squashfs-tools xorriso syslinux isolinux
 
-      - name: Configure Wisam OS Minimal Live System
+      - name: Configure WISAM OS Minimal Debian Live System
         run: |
           mkdir -p wisam-live
           cd wisam-live
           lb config \
             --architectures amd64 \
+            --mode debian \
             --distribution bookworm \
+            --mirror-bootstrap http://deb.debian.org/debian \
+            --mirror-chroot http://deb.debian.org/debian \
+            --mirror-binary http://deb.debian.org/debian \
             --debian-installer live \
             --archive-areas "main contrib non-free-firmware" \
             --binary-images iso-hybrid \
