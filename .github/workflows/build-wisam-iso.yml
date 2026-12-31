@@ -35,6 +35,8 @@ jobs:
           cd wisam-live
           lb config \
             --architectures amd64 \
+            --bootloaders syslinux \
+            --linux-packages linux-image-amd64 \
             --mode debian \
             --distribution bookworm \
             --mirror-bootstrap http://deb.debian.org/debian \
