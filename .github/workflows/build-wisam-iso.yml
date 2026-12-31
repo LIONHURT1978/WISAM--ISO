@@ -33,6 +33,7 @@ jobs:
             --mirror-binary http://deb.debian.org/debian \
             --mirror-chroot-security http://security.debian.org/debian-security \
             --mirror-binary-security http://security.debian.org/debian-security \
+            --security false \
             --debian-installer live \
             --archive-areas "main contrib non-free-firmware" \
             --binary-images iso-hybrid \
@@ -122,6 +123,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WISAM-OS-amd64-iso
-          path: wisam-os-amd64.iso
+          path: WISAM-OS-amd64.iso
           if-no-files-found: error
           retention-days: 14
